@@ -5,13 +5,13 @@ Ein Computergrafik-Projekt: eine vollständig durch Code aufgebaute, interaktive
 beweglichen Fahrzeugen, einer funktionierenden Ampelsteuerung und einem
 umschaltbaren Tag- und Nachtmodus.
 
-## 🔗 Live-Demo
+##  Live-Demo
 
 **[https://computergrafikprojekt.netlify.app/](https://computergrafikprojekt.netlify.app/)**
 
 Die Szene läuft direkt im Browser – ohne Installation.
 
-## 🎮 Steuerung
+##  Steuerung
 
 | Eingabe | Funktion |
 |---|---|
@@ -19,7 +19,7 @@ Die Szene läuft direkt im Browser – ohne Installation.
 | **Mausrad** | Zoomen |
 | **Leertaste** | Zwischen Tag- und Nachtmodus umschalten |
 
-## ✨ Funktionen
+##  Funktionen
 
 - **Drei Gebäude** (u. a. eine Bank und ein Café) mit prozedural erzeugten
   Fenstern und zur Straße ausgerichteten Glastüren
@@ -31,7 +31,7 @@ Die Szene läuft direkt im Browser – ohne Installation.
   selbstleuchtenden (emissiven) Fenstern, Schildern und Laternen
 - **Verbesserte Bildqualität** durch Tone Mapping und Schatten (Shadow Mapping)
 
-## 🛠️ Verwendete Technologien
+##  Verwendete Technologien
 
 - **[Three.js](https://threejs.org/)** (r0.165, geladen über CDN / Importmap)
 - **JavaScript** (ES-Module) und **HTML**
@@ -42,7 +42,7 @@ Die gesamte Geometrie wurde ausschließlich im Code aus geometrischen Grundkörp
 (Box, Cylinder, Sphere, Cone) aufgebaut. Es wurden **keine fertigen 3D-Modelle**
 heruntergeladen.
 
-## ▶️ Lokal ausführen
+##  Lokal ausführen
 
 Da das Projekt ES-Module verwendet, muss es über einen lokalen Webserver laufen
 (nicht direkt per Doppelklick auf die Datei). Am einfachsten mit der
@@ -52,13 +52,13 @@ VS-Code-Erweiterung **Live Server**:
 2. Den Ordner in Visual Studio Code öffnen
 3. `index.html` mit **Live Server** öffnen (Rechtsklick → „Open with Live Server")
 
-## 📄 Projektbericht
+##  Projektbericht
 
 Eine ausführliche Dokumentation des Projekts (Aufbau, Konzepte und
 Herausforderungen) befindet sich im **[Projektbericht](./Projektbericht_Computergrafik.pdf)**
 in diesem Repository.
 
-## 📁 Projektstruktur
+##  Projektstruktur
 
 ```
 .
