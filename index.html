@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <title>Computergrafikprojekt</title>
+  <style>
+    body { margin: 0; overflow: hidden; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x87ceeb);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+    camera.position.set(18, 14, 18);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(window.devicePixelRatio); // schärfer auf Retina-Displays
+    renderer.shadowMap.enabled = true;               // Schatten aktivieren
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap; // weiche Schattenkanten
+    renderer.toneMapping = THREE.ACESFilmicToneMapping; // kräftigere, ausgewogene Farben
+    renderer.toneMappingExposure = 1.1;
+    document.body.appendChild(renderer.domElement);
+
+    // Himmelslicht: oben hell (Himmel), unten reflektiertes Bodenlicht -> weicher Low-Poly-Look
+    const ambientLight = new THREE.HemisphereLight(0xbdd7ff, 0x4a5a3a, 0.9);
+    scene.add(ambientLight);
+
+    // Sonne: wirft jetzt echte Schatten
+    const sunLight = new THREE.DirectionalLight(0xfff4e0, 1.4);
+    sunLight.position.set(14, 22, 12);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(2048, 2048);          // schärfere Schatten
+    sunLight.shadow.camera.left = -20;
+    sunLight.shadow.camera.right = 20;
+    sunLight.shadow.camera.top = 20;
+    sunLight.shadow.camera.bottom = -20;
+    sunLight.shadow.camera.near = 1;
+    sunLight.shadow.camera.far = 60;
+    scene.add(sunLight);
+
+    const ground = new THREE.Mesh(
+      new THREE.BoxGeometry(24, 0.5, 24),
+      new THREE.MeshStandardMaterial({ color: 0x4caf50 })
+    );
+    ground.position.y = -0.25;
+    scene.add(ground);
+
+    const roadMaterial = new THREE.MeshStandardMaterial({ color: 0x444444 });
+    const roadX = new THREE.Mesh(new THREE.BoxGeometry(24, 0.1, 4), roadMaterial);
+    roadX.position.y = 0.05;
+    scene.add(roadX);
+    const roadZ = new THREE.Mesh(new THREE.BoxGeometry(4, 0.1, 24), roadMaterial);
+    roadZ.position.y = 0.05;
+    scene.add(roadZ);
+
+    const lineMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff });
+    const dashLength = 1;
+    const gap = 1;
+    const stepLine = dashLength + gap;
+    for (let x = -11; x <= 11; x += stepLine) {
+      if (Math.abs(x) < 2.5) continue;
+      const dash = new THREE.Mesh(new THREE.BoxGeometry(dashLength, 0.1, 0.3), lineMaterial);
+      dash.position.set(x, 0.11, 0);
+      scene.add(dash);
+    }
+    for (let z = -11; z <= 11; z += stepLine) {
+      if (Math.abs(z) < 2.5) continue;
+      const dash = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.1, dashLength), lineMaterial);
+      dash.position.set(0, 0.11, z);
+      scene.add(dash);
+    }
+
+    // --- Gebäude ---
+    function createBuilding(x, z, height, color, doorAngle = 0) {
+      const building = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(4, height, 4),
+        new THREE.MeshStandardMaterial({ color: color })
+      );
+      body.position.y = height / 2;
+      building.add(body);
+
+      const windowMaterial = new THREE.MeshStandardMaterial({
+        color: 0xcdeefe, emissive: 0x16242e, transparent: true, opacity: 0.85
+      });
+      const winGeo = new THREE.BoxGeometry(0.6, 0.8, 0.05);
+      const cols = [-1.2, 0, 1.2];
+      const rowStep = 1.4;
+      for (let y = 2.4; y <= height - 0.8; y += rowStep) {
+        for (const c of cols) {
+          const wFront = new THREE.Mesh(winGeo, windowMaterial);
+          wFront.position.set(c, y, 2.01); building.add(wFront);
+          const wBack = new THREE.Mesh(winGeo, windowMaterial);
+          wBack.position.set(c, y, -2.01); building.add(wBack);
+          const wRight = new THREE.Mesh(winGeo, windowMaterial);
+          wRight.position.set(2.01, y, c); wRight.rotation.y = Math.PI / 2; building.add(wRight);
+          const wLeft = new THREE.Mesh(winGeo, windowMaterial);
+          wLeft.position.set(-2.01, y, c); wLeft.rotation.y = Math.PI / 2; building.add(wLeft);
+        }
+      }
+
+      const doorMaterial = new THREE.MeshStandardMaterial({
+        color: 0x9fd8f2, emissive: 0x12222c, transparent: true, opacity: 0.9
+      });
+      const rahmenMaterial = new THREE.MeshStandardMaterial({ color: 0x37474f });
+      const tuerGruppe = new THREE.Group();
+      const fluegelGeo = new THREE.BoxGeometry(0.7, 1.6, 0.05);
+      const linkerFluegel = new THREE.Mesh(fluegelGeo, doorMaterial);
+      linkerFluegel.position.set(-0.38, 0.8, 0); tuerGruppe.add(linkerFluegel);
+      const rechterFluegel = new THREE.Mesh(fluegelGeo, doorMaterial);
+      rechterFluegel.position.set(0.38, 0.8, 0); tuerGruppe.add(rechterFluegel);
+      const rahmen = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.8, 0.04), rahmenMaterial);
+      rahmen.position.set(0, 0.9, -0.02); tuerGruppe.add(rahmen);
+      const r = 2.02;
+      tuerGruppe.position.set(Math.sin(doorAngle) * r, 0, Math.cos(doorAngle) * r);
+      tuerGruppe.rotation.y = doorAngle;
+      building.add(tuerGruppe);
+
+      building.position.set(x, 0, z);
+      scene.add(building);
+    }
+    createBuilding(6, 6, 5, 0xe53935, Math.PI);
+    // --- Marktstand an der Rückwand des roten Gebäudes (+z) + L-Weg ---
+
+    // L-förmiger Steinweg im hinteren Bereich, beide Enden an den Straßen
+    const marktWegMat = new THREE.MeshStandardMaterial({ color: 0xb0b0b0 });
+    const mwBreite = 1.2;
+    // Arm 1: entlang z, östlich vom Gebäude (x≈9), von der Straße (z=2) bis hinter das Gebäude (z=9)
+    const mWeg1 = new THREE.Mesh(new THREE.BoxGeometry(mwBreite, 0.06, 8.7), marktWegMat);
+    mWeg1.position.set(9.8, 0.08, 6.44);
+    scene.add(mWeg1);
+    // Arm 2: entlang x, hinter dem Gebäude (z≈9), vom Ostarm bis zur Straße (x=2)
+    const mWeg2 = new THREE.Mesh(new THREE.BoxGeometry(8, 0.06, mwBreite), marktWegMat);
+    mWeg2.position.set(6.1, 0.08, 10.2);
+    scene.add(mWeg2);
+
+    // Marktstand (Verkaufstheke an der Rückwand z=8)
+    
+
+    // Glastür in der Mitte (wie die Gebäudetüren)
+    const marktGlasMat = new THREE.MeshStandardMaterial({
+      color: 0x9fd8f2, emissive: 0x12222c, transparent: true, opacity: 0.9
+    });
+    const marktRahmenMat = new THREE.MeshStandardMaterial({ color: 0x37474f });
+    const marktTuer = new THREE.Group();
+    const mtFluegel = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.5, 0.05), marktGlasMat);
+    mtFluegel.position.y = 0.75;
+    marktTuer.add(mtFluegel);
+    const mtRahmen = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.6, 0.04), marktRahmenMat);
+    mtRahmen.position.set(0, 0.8, -0.02);
+    marktTuer.add(mtRahmen);
+    marktTuer.position.set(6, 0, 8.09);
+    scene.add(marktTuer);
+
+    // Grün-weiß gestreifte Markise über dem Stand (Streifen in einer Schleife)
+    const marktMarkise = new THREE.Group();
+    const mBreite = 3.6;
+    const mStreifen = 0.36;
+    const mProjektion = 1.3;
+    let mIndex = 0;
+    for (let mx = -mBreite / 2; mx < mBreite / 2; mx += mStreifen) {
+      const farbe = (mIndex % 2 === 0) ? 0x2e7d32 : 0xffffff; // grün / weiß
+      const streifen = new THREE.Mesh(
+        new THREE.BoxGeometry(mStreifen, 0.08, mProjektion),
+        new THREE.MeshStandardMaterial({ color: farbe })
+      );
+      streifen.position.set(mx + mStreifen / 2, 0, mProjektion / 3.7);
+      marktMarkise.add(streifen);
+      mIndex++;
+    }
+    marktMarkise.position.set(6, 1.9, 8.3);
+    marktMarkise.rotation.x = -0.35; // nach vorne (zur Straße, −z) leicht abfallend
+    scene.add(marktMarkise);
+
+    // Obst-/Gemüsestände vor dem roten Gebäude – links und rechts neben der Glastür
+    const fruchtFarben = [0xe53935, 0xfdd835, 0xfb8c00, 0x7cb342, 0xab47bc, 0xff7043];
+    const kistenMat = new THREE.MeshStandardMaterial({ color: 0x6d4c41 });
+
+    // Funktion: ein geneigter Obststand mit runden Früchten an Position (x,z)
+    function createObststand(x, z) {
+      // Standfuß (kleiner Holzkasten als Untergestell)
+      const fuss = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.5, 0.8), kistenMat);
+      fuss.position.set(x, 0.25, z);
+      scene.add(fuss);
+
+      // Geneigte Auslagefläche oben drauf
+      const kiste = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.12, 0.8), kistenMat);
+      kiste.position.set(x, 0.6, z - 0.05);
+      kiste.rotation.x = 0.2; // nach vorne (zur Straße) geneigt
+      scene.add(kiste);
+
+      // Runde Früchte auf der geneigten Fläche (prozedurales Raster, zufällige Farben)
+      for (let fx = -0.4; fx <= 0.4; fx += 0.4) {
+        for (let fz = -0.2; fz <= 0.2; fz += 0.2) {
+          const frucht = new THREE.Mesh(
+            new THREE.SphereGeometry(0.11, 10, 10),
+            new THREE.MeshStandardMaterial({
+              color: fruchtFarben[Math.floor(Math.random() * fruchtFarben.length)]
+            })
+          );
+          frucht.position.set(x + fx, 0.72 + fz * 0.4, z - 0.1 - fz);
+          scene.add(frucht);
+        }
+      }
+    }
+
+    // zwei Stände: links und rechts neben der Glastür (Tür ist bei x=6)
+    createObststand(4.7, 8.44);
+    createObststand(7.3, 8.44);
+
+    // --- Dachaufbau für das rote Gebäude (Höhe 5), Brüstung schwarz ---
+    const rotDach = new THREE.Group();
+    rotDach.position.set(6, 5, 6); // auf dem Dach des roten Gebäudes (Höhe 5)
+
+    // schwarze Brüstung rundherum
+    const rotParapetMat = new THREE.MeshStandardMaterial({ color: 0x9e9e9e });
+    const rotParapetHoehe = 0.3;
+    const rotSeite = 4.2;   // etwas größer als das Gebäude (4) -> Überstand
+    const rotDicke = 0.17;
+    const rotHalb = rotSeite / 2 - rotDicke / 2;
+
+    const rotVorne = new THREE.Mesh(new THREE.BoxGeometry(rotSeite, rotParapetHoehe, rotDicke), rotParapetMat);
+    rotVorne.position.set(0, rotParapetHoehe / 2, rotHalb);
+    rotDach.add(rotVorne);
+    const rotHinten = new THREE.Mesh(new THREE.BoxGeometry(rotSeite, rotParapetHoehe, rotDicke), rotParapetMat);
+    rotHinten.position.set(0, rotParapetHoehe / 2, -rotHalb);
+    rotDach.add(rotHinten);
+    const rotLinks = new THREE.Mesh(new THREE.BoxGeometry(rotDicke, rotParapetHoehe, rotSeite), rotParapetMat);
+    rotLinks.position.set(-rotHalb, rotParapetHoehe / 2, 0);
+    rotDach.add(rotLinks);
+    const rotRechts = new THREE.Mesh(new THREE.BoxGeometry(rotDicke, rotParapetHoehe, rotSeite), rotParapetMat);
+    rotRechts.position.set(rotHalb, rotParapetHoehe / 2, 0);
+    rotDach.add(rotRechts);
+
+    // flache Dachplatte (Boden des Dachs), damit man nicht ins Gebäude sieht
+    const rotDachPlatte = new THREE.Mesh(
+      new THREE.BoxGeometry(rotSeite, 0.001, rotSeite),
+      new THREE.MeshStandardMaterial({ color: 0xf5f5f5 })
+    );
+    rotDachPlatte.position.y = 0.05;
+    rotDach.add(rotDachPlatte);
+
+    // Technik-Häuschen in einer Ecke (dunkles Antrazit)
+    const rotHuetteMat = new THREE.MeshStandardMaterial({ color: 0x9e9e9e });
+    const rotHuette = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.6, 1.4), rotHuetteMat);
+    rotHuette.position.set(-0.8, 0.45, -0.8);
+    rotDach.add(rotHuette);
+
+    scene.add(rotDach);
+
+    createBuilding(-6, 6, 7, 0x1e88e5, Math.PI);
+    // --- Dachaufbau für das blaue Gebäude (Bank) ---
+    const bankDach = new THREE.Group();
+    bankDach.position.set(-6, 7, 6); // genau auf dem Dach des blauen Gebäudes (Höhe 7)
+
+    // Weiße Brüstung (Parapet) rundherum – vier dünne Wände am Dachrand
+    const parapetMat = new THREE.MeshStandardMaterial({ color: 0xf5f5f5 });
+    const parapetHoehe = 0.4;
+    const seite = 4.4;     // Gebäudebreite
+    const dicke = 0.2;
+    const halb = seite / 2 - dicke / 2;
+    // vorne / hinten (entlang X)
+    const pVorne = new THREE.Mesh(new THREE.BoxGeometry(seite, parapetHoehe, dicke), parapetMat);
+    pVorne.position.set(0, parapetHoehe / 2, halb);
+    bankDach.add(pVorne);
+    const pHinten = new THREE.Mesh(new THREE.BoxGeometry(seite, parapetHoehe, dicke), parapetMat);
+    pHinten.position.set(0, parapetHoehe / 2, -halb);
+    bankDach.add(pHinten);
+    // links / rechts (entlang Z)
+    const pLinks = new THREE.Mesh(new THREE.BoxGeometry(dicke, parapetHoehe, seite), parapetMat);
+    pLinks.position.set(-halb, parapetHoehe / 2, 0);
+    bankDach.add(pLinks);
+    const pRechts = new THREE.Mesh(new THREE.BoxGeometry(dicke, parapetHoehe, seite), parapetMat);
+    pRechts.position.set(halb, parapetHoehe / 2, 0);
+    bankDach.add(pRechts);
+
+    // Technik-Häuschen (Aufzug/Lüftung) – dunkles Antrazit, in einer Ecke
+    const huetteMat = new THREE.MeshStandardMaterial({ color: 0x37474f });
+    const huette = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.9, 1.4), huetteMat);
+    huette.position.set(-0.8, 0.45, -0.8); // in eine Ecke des Dachs
+    bankDach.add(huette);
+
+    // Leuchtendes BANK-Schild (wie das CAFÉ-Schild, über Canvas-Textur), aufrecht
+    const bankCanvas = document.createElement('canvas');
+    bankCanvas.width = 256; bankCanvas.height = 96;
+    const bankCtx = bankCanvas.getContext('2d');
+    bankCtx.fillStyle = '#0d47a1'; bankCtx.fillRect(0, 0, 256, 96); // dunkelblauer Hintergrund
+    bankCtx.fillStyle = '#ffffff';
+    bankCtx.font = 'bold 64px sans-serif';
+    bankCtx.textAlign = 'center';
+    bankCtx.textBaseline = 'middle';
+    bankCtx.fillText('BANK', 128, 50);
+    const bankTextur = new THREE.CanvasTexture(bankCanvas);
+    const bankSchildMat = new THREE.MeshStandardMaterial({
+      map: bankTextur,
+      emissive: 0xffffff,
+      emissiveMap: bankTextur,
+      emissiveIntensity: 0.6
+    });
+    const bankSchild = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.0, 0.1), bankSchildMat);
+    bankSchild.position.set(0, 0.1, -seite / 2 + 0.03); // an der Vorderwand (−z), oben am Dachrand
+    bankSchild.rotation.y = Math.PI; // Schrift zeigt nach außen (−z), zur Straßenseite
+    bankDach.add(bankSchild);
+
+    scene.add(bankDach);
+
+    // --- Baumgruppe im leeren Bereich hinter der Bank (+z) ---
+    // verschiedene Typen und Grüntöne für mehr Abwechslung
+    createTree(-9.5, 9.5,  'nadel', 0x2e7d32); // dunkelgrüne Tanne
+    createTree(-7.5, 10.5, 'laub',  0x66bb6a); // hellgrüner Laubbaum
+    createTree(-5.5, 9.8,  'nadel', 0x1b5e20); // sehr dunkle Tanne
+
+    createTree(-3.5, 10.6, 'laub',  0x9ccc65); // gelbgrüner Laubbaum
+    createTree(-8.5, 11.2, 'laub',  0x43a047); // mittelgrüner Laubbaum
+    createTree(-4.5, 8.8,  'nadel', 0x388e3c); // mittelgrüne Tanne
+    createTree(-6.5, 11.4, 'laub',  0x7cb342); // olivgrüner Laubbaum
+
+    createTree(-3.1, 3.6, 'laub',  0x9ccc65); // gelbgrüner Laubbaum
+    createTree(-10.5, 5.2, 'laub',  0x43a047); // mittelgrüner Laubbaum
+    createTree(-8.95, 3.8,  'nadel', 0x388e3c); // mittelgrüne Tanne
+    createTree(-10.5, 6.4, 'laub',  0x7cb342); // olivgrüner Laubbaum
+
+    createBuilding(6, -6, 2.2, 0xfb8c00, 0);
+
+    // --- Flaches Dach mit umlaufender Brüstung (wie im Referenzbild) ---
+    const dachGruppe = new THREE.Group();
+    dachGruppe.position.set(6, 2.2, -6); // auf dem flachen Gebäude (Höhe 2.2)
+
+    // Flache Dachplatte (Oberseite des Daches)
+    const dachPlatteMat = new THREE.MeshStandardMaterial({ color: 0xe8c9a0 }); // helles Creme
+    const dachPlatte = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.15, 4.2), dachPlatteMat);
+    dachPlatte.position.y = 0.075;
+    dachGruppe.add(dachPlatte);
+
+    // Umlaufende Brüstung (niedriger Rand rundherum) – heller als die Wand
+    const bruestungMat = new THREE.MeshStandardMaterial({ color: 0xf0ddc0 });
+    const bHoehe = 0.45;
+    const bDicke = 0.22;
+    const aussen = 4.2;          // entspricht der Dachplatte
+    const halbC = aussen / 2 - bDicke / 2;
+
+    const bVorne = new THREE.Mesh(new THREE.BoxGeometry(aussen, bHoehe, bDicke), bruestungMat);
+    bVorne.position.set(0, bHoehe / 2, halbC);
+    dachGruppe.add(bVorne);
+    const bHinten = new THREE.Mesh(new THREE.BoxGeometry(aussen, bHoehe, bDicke), bruestungMat);
+    bHinten.position.set(0, bHoehe / 2, -halbC);
+    dachGruppe.add(bHinten);
+    const bLinks = new THREE.Mesh(new THREE.BoxGeometry(bDicke, bHoehe, aussen), bruestungMat);
+    bLinks.position.set(-halbC, bHoehe / 2, 0);
+    dachGruppe.add(bLinks);
+    const bRechts = new THREE.Mesh(new THREE.BoxGeometry(bDicke, bHoehe, aussen), bruestungMat);
+    bRechts.position.set(halbC, bHoehe / 2, 0);
+    dachGruppe.add(bRechts);
+
+    scene.add(dachGruppe);
+
+    // --- Café ---
+    const cafe = new THREE.Group();
+    cafe.position.set(6, 0, -4);
+    const schaufensterMat = new THREE.MeshStandardMaterial({
+      color: 0xcdeefe, emissive: 0x16242e, transparent: true, opacity: 0.85
+    });
+    const sfGeo = new THREE.BoxGeometry(0.9, 1.6, 0.05);
+    const sfLinks = new THREE.Mesh(sfGeo, schaufensterMat);
+    sfLinks.position.set(-1.3, 0.9, 0.05); cafe.add(sfLinks);
+    const sfRechts = new THREE.Mesh(sfGeo, schaufensterMat);
+    sfRechts.position.set(1.3, 0.9, 0.05); cafe.add(sfRechts);
+
+    const markise = new THREE.Group();
+    const markisenBreite = 3.8;
+    const streifenBreite = 0.38;
+    const projektion = 1.0;
+    let streifenIndex = 0;
+    for (let mx = -markisenBreite / 2; mx < markisenBreite / 2; mx += streifenBreite) {
+      const farbe = (streifenIndex % 2 === 0) ? 0xe53935 : 0xffffff;
+      const streifen = new THREE.Mesh(
+        new THREE.BoxGeometry(streifenBreite, 0.08, projektion),
+        new THREE.MeshStandardMaterial({ color: farbe })
+      );
+      streifen.position.set(mx + streifenBreite / 2, 0, projektion / 2);
+      markise.add(streifen);
+      streifenIndex++;
+    }
+    markise.position.set(0, 2.0, 0.05);
+    markise.rotation.x = 0.35;
+    cafe.add(markise);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 256; canvas.height = 96;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#7b1010'; ctx.fillRect(0, 0, 256, 96);
+    ctx.fillStyle = '#fff3e0';
+    ctx.font = 'bold 64px sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('CAFÉ', 128, 50);
+    const schildTextur = new THREE.CanvasTexture(canvas);
+    const schildMat = new THREE.MeshStandardMaterial({
+      map: schildTextur, emissive: 0xffffff, emissiveMap: schildTextur, emissiveIntensity: 0.5
+    });
+    const schild = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.8, 0.06), schildMat);
+    schild.position.set(0, 2.95, 0.05); cafe.add(schild);
+    scene.add(cafe);
+
+    function createChair(x, z, rotationY) {
+      const chair = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({ color: 0x546e7a });
+      const sitz = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.06, 0.4), mat);
+      sitz.position.y = 0.45; chair.add(sitz);
+      const lehne = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.06), mat);
+      lehne.position.set(0, 0.65, -0.17); chair.add(lehne);
+      const beinGeo = new THREE.BoxGeometry(0.05, 0.45, 0.05);
+      [[-0.15, 0.15], [0.15, 0.15], [-0.15, -0.15], [0.15, -0.15]].forEach(p => {
+        const bein = new THREE.Mesh(beinGeo, mat);
+        bein.position.set(p[0], 0.22, p[1]); chair.add(bein);
+      });
+      chair.position.set(x, 0, z); chair.rotation.y = rotationY;
+      scene.add(chair);
+    }
+    function createCafeTable(x, z) {
+      const tisch = new THREE.Group();
+      const platte = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.45, 0.45, 0.06, 20),
+        new THREE.MeshStandardMaterial({ color: 0xffffff })
+      );
+      platte.position.y = 0.75; tisch.add(platte);
+      const fuss = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.06, 0.06, 0.75, 12),
+        new THREE.MeshStandardMaterial({ color: 0x9e9e9e })
+      );
+      fuss.position.y = 0.375; tisch.add(fuss);
+      tisch.position.set(x, 0, z); scene.add(tisch);
+      createChair(x, z + 0.65, Math.PI);
+      createChair(x, z - 0.65, 0);
+    }
+    createCafeTable(5, -3);
+    createCafeTable(7.2, -3);
+    // --- NEU: Bereich hinter dem Café (Richtung -z, hintere Seite des Gebäudes) ---
+
+    // Sonnenschirm (Schirm = flacher, breiter Kegel auf einem dünnen Mast)
+    function createSonnenschirm(x, z, schirmFarbe) {
+      const schirm = new THREE.Group();
+
+      // Mast
+      const mast = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.04, 0.04, 2, 8),
+        new THREE.MeshStandardMaterial({ color: 0x9e9e9e })
+      );
+      mast.position.y = 1;
+      schirm.add(mast);
+
+      // Schirmdach (breiter, flacher Kegel)
+      const dach = new THREE.Mesh(
+        new THREE.ConeGeometry(1.1, 0.5, 12),
+        new THREE.MeshStandardMaterial({ color: schirmFarbe })
+      );
+      dach.position.y = 2.1;
+      schirm.add(dach);
+
+      schirm.position.set(x, 0, z);
+      scene.add(schirm);
+    }
+
+    // Tisch mit Sonnenschirm kombiniert (nutzt deine vorhandene createCafeTable-Form)
+    function createSchirmTisch(x, z, schirmFarbe) {
+      createCafeTable(x, z);                 // Tisch + zwei Stühle (schon vorhanden)
+      createSonnenschirm(x, z, schirmFarbe); // Schirm in der Mitte des Tisches
+    }
+    // drei Tische mit Schirmen hinter dem Café
+    createSchirmTisch(10, -5, 0xe53935);  // roter Schirm
+    createSchirmTisch(10.5, -9.5, 0x1e88e5); // blauer Schirm
+    createSchirmTisch(5.75, -10.5, 0xfdd835); // gelber Schirm
+
+    // --- Hintertür am Café-Gebäude (Rückseite -z) ---
+    const hinterTuer = new THREE.Mesh(
+      new THREE.BoxGeometry(1.0, 1.7, 0.08),
+      new THREE.MeshStandardMaterial({ color: 0x6d4c41 }) // Holztür
+    );
+    hinterTuer.position.set(5.4, 0.85, -8.01); // an der Rückwand des Gebäudes (z = -8)
+    scene.add(hinterTuer);
+
+    // Fußmatte vor der Hintertür
+    const matte = new THREE.Mesh(
+      new THREE.BoxGeometry(1.0, 0.04, 0.6),
+      new THREE.MeshStandardMaterial({ color: 0x4e342e })
+    );
+    matte.position.set(5.4, 0.04, -8.6);
+    scene.add(matte);
+
+    // Mülltonne neben der Tür
+    const tonne = new THREE.Group();
+    const tonneKoerper = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.3, 0.26, 0.8, 14),
+      new THREE.MeshStandardMaterial({ color: 0x2e7d32 }) // grüne Tonne
+    );
+    tonneKoerper.position.y = 0.4;
+    tonne.add(tonneKoerper);
+    const tonneDeckel = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.32, 0.32, 0.1, 14),
+      new THREE.MeshStandardMaterial({ color: 0x1b5e20 })
+    );
+    tonneDeckel.position.y = 0.85;
+    tonne.add(tonneDeckel);
+    tonne.position.set(6.6, 0, -8.4); // neben der Hintertür
+    scene.add(tonne);
+
+    // --- Park ---
+    const parkX = -7;
+    const parkZ = -7;
+    const parkGround = new THREE.Mesh(
+      new THREE.BoxGeometry(9, 0.1, 9),
+      new THREE.MeshStandardMaterial({ color: 0x7cb342 })
+    );
+    parkGround.position.set(parkX, 0.05, parkZ); scene.add(parkGround);
+    const brunnenBecken = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.8, 1.8, 0.6, 32),
+      new THREE.MeshStandardMaterial({ color: 0x9e9e9e })
+    );
+    brunnenBecken.position.set(parkX, 0.3, parkZ); scene.add(brunnenBecken);
+    const wasser = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.5, 1.5, 0.5, 32),
+      new THREE.MeshStandardMaterial({ color: 0x4fc3f7 })
+    );
+    wasser.position.set(parkX, 0.45, parkZ); scene.add(wasser);
+    const saeule = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.2, 0.2, 1, 16),
+      new THREE.MeshStandardMaterial({ color: 0x9e9e9e })
+    );
+    saeule.position.set(parkX, 0.9, parkZ); scene.add(saeule);
+
+    function createBench(x, z, rotationY) {
+      const bench = new THREE.Group();
+      const holz = new THREE.MeshStandardMaterial({ color: 0x8d6e63 });
+      const sitz = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.1, 0.5), holz);
+      sitz.position.y = 0.4; bench.add(sitz);
+      const lehne = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.5, 0.1), holz);
+      lehne.position.set(0, 0.65, -0.2); bench.add(lehne);
+      const beinGeo = new THREE.BoxGeometry(0.1, 0.4, 0.1);
+      [[-0.6, 0.2], [0.6, 0.2], [-0.6, -0.2], [0.6, -0.2]].forEach(p => {
+        const bein = new THREE.Mesh(beinGeo, holz);
+        bein.position.set(p[0], 0.2, p[1]); bench.add(bein);
+      });
+      bench.position.set(x, 0, z); bench.rotation.y = rotationY;
+      scene.add(bench);
+    }
+    createBench(parkX, parkZ + 3, Math.PI);
+    createBench(parkX, parkZ - 3, 0);
+    createBench(parkX + 3, parkZ, -Math.PI / 2);
+    createBench(parkX - 3, parkZ, Math.PI / 2);
+
+    // typ: 'nadel' = Kegel-Tanne, 'laub' = runder Baum. blattFarbe optional.
+    function createTree(x, z, typ = 'nadel', blattFarbe = 0x2e7d32) {
+      const tree = new THREE.Group();
+      const stamm = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.15, 0.2, 1, 10),
+        new THREE.MeshStandardMaterial({ color: 0x795548 })
+      );
+      stamm.position.y = 0.5; tree.add(stamm);
+      const blattMat = new THREE.MeshStandardMaterial({ color: blattFarbe });
+
+      if (typ === 'laub') {
+        // runder Laubbaum: zwei Kugeln für eine buschige Krone
+        const krone1 = new THREE.Mesh(new THREE.SphereGeometry(0.8, 12, 12), blattMat);
+        krone1.position.y = 1.6; tree.add(krone1);
+        const krone2 = new THREE.Mesh(new THREE.SphereGeometry(0.55, 12, 12), blattMat);
+        krone2.position.set(0.4, 1.3, 0.2); tree.add(krone2);
+      } else {
+        // Nadelbaum (Tanne): zwei Kegel übereinander
+        const krone1 = new THREE.Mesh(new THREE.ConeGeometry(0.7, 1.2, 12), blattMat);
+        krone1.position.y = 1.4; tree.add(krone1);
+        const krone2 = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1, 12), blattMat);
+        krone2.position.y = 2.0; tree.add(krone2);
+      }
+
+      tree.position.set(x, 0, z); scene.add(tree);
+    }
+
+    createTree(parkX - 3.2, parkZ - 3.2);
+    createTree(parkX + 3.2, parkZ - 3.2);
+    createTree(parkX - 3.2, parkZ + 3.2);
+    createTree(parkX + 3.2, parkZ + 3.2);
+
+    // --- Metall-Mülleimer an der Nordost-Ecke (wo Nord- und Ost-Bank zusammentreffen) ---
+    const parkTonne = new THREE.Group();
+    const metallMat = new THREE.MeshStandardMaterial({
+      color: 0x90a4ae, metalness: 0.6, roughness: 0.4 // metallischer Look
+    });
+
+    // Körper (leicht konisch)
+    const tonneBody = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.28, 0.22, 0.85, 16),
+      metallMat
+    );
+    tonneBody.position.y = 0.425;
+    parkTonne.add(tonneBody);
+
+    // oberer Ring / Rand
+    const tonneRing = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.3, 0.3, 0.1, 16),
+      metallMat
+    );
+    tonneRing.position.y = 0.85;
+    parkTonne.add(tonneRing);
+
+    parkTonne.position.set(parkX + 2.25, 0, parkZ + 2.25); // Nordost-Ecke (x=-4, z=-4)
+    scene.add(parkTonne);
+
+    // --- Straßenlaternen ---
+    const lampenKoepfe = []; // alle Laternen-Köpfe, um sie nachts heller zu schalten
+    function createStreetLamp(x, z, rotationY) {
+      const lamp = new THREE.Group();
+      const metall = new THREE.MeshStandardMaterial({ color: 0x37474f });
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 3, 10), metall);
+      mast.position.y = 1.5; lamp.add(mast);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(1, 0.08, 0.08), metall);
+      arm.position.set(0.5, 3, 0); lamp.add(arm);
+      const kopf = new THREE.Mesh(
+        new THREE.BoxGeometry(0.3, 0.15, 0.3),
+        new THREE.MeshStandardMaterial({ color: 0xfff3b0, emissive: 0xffcc44, emissiveIntensity: 0.4 })
+      );
+      kopf.position.set(1, 2.92, 0); lamp.add(kopf);
+      lampenKoepfe.push(kopf.material); // Material merken
+      lamp.position.set(x, 0, z); lamp.rotation.y = rotationY;
+      scene.add(lamp);
+    }
+    createStreetLamp(8, 2.6, Math.PI / 2);
+    createStreetLamp(-8, 2.6, Math.PI / 2);
+    createStreetLamp(8, -2.6, -Math.PI / 2);
+    createStreetLamp(-8, -2.6, -Math.PI / 2);
+    createStreetLamp(2.6, 8, Math.PI);
+    createStreetLamp(2.6, -8, Math.PI);
+    createStreetLamp(-2.6, 8, 0);
+    createStreetLamp(-2.6, -8, 0);
+    // --- Parkstil-Laterne (gerade, ohne Ausleger) an der Ecke des Marktwegs ---
+    function createParkLamp(x, z) {
+      const lamp = new THREE.Group();
+      const metall = new THREE.MeshStandardMaterial({ color: 0x37474f });
+
+      // gerader Mast
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 3.2, 10), metall);
+      mast.position.y = 1.6;
+      lamp.add(mast);
+
+      // Kugelleuchte oben drauf (leuchtet)
+      const kugelMat = new THREE.MeshStandardMaterial({
+        color: 0xfff3b0, emissive: 0xffcc44, emissiveIntensity: 0.4
+      });
+      const kugel = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 14), kugelMat);
+      kugel.position.y = 3.35;
+      lamp.add(kugel);
+      lampenKoepfe.push(kugelMat); // damit sie nachts mit den anderen heller wird
+
+      lamp.position.set(x, 0, z);
+      scene.add(lamp);
+    }
+    // an der Außenecke des L-Weges hinter dem roten Gebäude
+    createParkLamp(10.2, 10.6);
+
+    // --- Ampeln (steuern den Verkehr) ---
+    const ampeln = [];
+    function createTrafficLight(x, z, rotationY, achse) {
+      const ampel = new THREE.Group();
+      const metall = new THREE.MeshStandardMaterial({ color: 0x263238 });
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 2.2, 10), metall);
+      mast.position.y = 1.1; ampel.add(mast);
+      const gehaeuse = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.85, 0.2), metall);
+      gehaeuse.position.y = 2.3; ampel.add(gehaeuse);
+      function leuchte(farbe, y) {
+        const mat = new THREE.MeshStandardMaterial({
+          color: farbe, emissive: farbe, emissiveIntensity: 0.05
+        });
+        const kugel = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 12), mat);
+        kugel.position.set(0, y, 0.12); ampel.add(kugel);
+        return mat;
+      }
+      const rotMat = leuchte(0xff0000, 2.55);
+      const gelbMat = leuchte(0xffaa00, 2.30);
+      const gruenMat = leuchte(0x00ff00, 2.05);
+      ampel.position.set(x, 0, z); ampel.rotation.y = rotationY;
+      scene.add(ampel);
+      ampeln.push({ achse, rotMat, gelbMat, gruenMat });
+    }
+    createTrafficLight(2.6, 2.6, Math.PI * 1.25, 'x');
+    createTrafficLight(-2.6, 2.6, Math.PI * 0.75, 'x');
+    createTrafficLight(2.6, -2.6, Math.PI * 1.75, 'z');
+    createTrafficLight(-2.6, -2.6, Math.PI * 0.25, 'z');
+
+    function setAmpel(phase) {
+      ampeln.forEach(a => {
+        const istMeine = (a.achse === phase);
+        const istGelb = (phase === 'gelb');
+        a.rotMat.emissiveIntensity   = (!istMeine && !istGelb) ? 0.9 : 0.05;
+        a.gelbMat.emissiveIntensity  = istGelb ? 0.9 : 0.05;
+        a.gruenMat.emissiveIntensity = (istMeine && !istGelb) ? 0.9 : 0.05;
+      });
+    }
+
+    // --- Mond und Sterne (nur nachts sichtbar) ---
+    const nachtHimmel = new THREE.Group();
+
+    // Mond: eine leuchtende Kugel
+    const mond = new THREE.Mesh(
+      new THREE.SphereGeometry(1.2, 24, 24),
+      new THREE.MeshStandardMaterial({ color: 0xfff8e1, emissive: 0xfff3c4, emissiveIntensity: 0.8 })
+    );
+    mond.position.set(-14, 16, -10);
+    nachtHimmel.add(mond);
+
+    // Sterne: viele kleine leuchtende Punkte, prozedural verteilt
+    const sternMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.9 });
+    const sternGeo = new THREE.SphereGeometry(0.12, 6, 6);
+    for (let i = 0; i < 120; i++) {
+      const stern = new THREE.Mesh(sternGeo, sternMat);
+      // zufällige Position auf einer großen Halbkugel über der Szene
+      const winkel = Math.random() * Math.PI * 2;
+      const hoehe = 12 + Math.random() * 14;
+      const radius = 20 + Math.random() * 10;
+      stern.position.set(
+        Math.cos(winkel) * radius,
+        hoehe,
+        Math.sin(winkel) * radius
+      );
+      nachtHimmel.add(stern);
+    }
+
+    nachtHimmel.visible = false; // tagsüber unsichtbar
+    scene.add(nachtHimmel);
+
+    // --- Fahrzeuge (Autos + LKW) ---
+    const fahrzeuge = [];
+    function createRad() {
+      const rad = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.22, 0.22, 0.18, 14),
+        new THREE.MeshStandardMaterial({ color: 0x1a1a1a })
+      );
+      rad.rotation.z = Math.PI / 2;
+      return rad;
+    }
+    function createCar(farbe) {
+      const car = new THREE.Group();
+      const lack = new THREE.MeshStandardMaterial({ color: farbe });
+      const unten = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.4, 2.0), lack);
+      unten.position.y = 0.5; car.add(unten);
+      const kabine = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.4, 1.0), lack);
+      kabine.position.set(0, 0.85, -0.1); car.add(kabine);
+      const glas = new THREE.MeshStandardMaterial({ color: 0x223344 });
+      const fensterV = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.3, 0.05), glas);
+      fensterV.position.set(0, 0.85, 0.41); car.add(fensterV);
+      const fensterH = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.3, 0.05), glas);
+      fensterH.position.set(0, 0.85, -0.61); car.add(fensterH);
+      const lichtMat = new THREE.MeshStandardMaterial({ color: 0xfff6cc, emissive: 0xffee88, emissiveIntensity: 0.6 });
+      [[-0.3, 1.0], [0.3, 1.0]].forEach(p => {
+        const licht = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.05), lichtMat);
+        licht.position.set(p[0], 0.5, p[1]); car.add(licht);
+      });
+      const radPos = [[-0.55, 0.6], [0.55, 0.6], [-0.55, -0.6], [0.55, -0.6]];
+      radPos.forEach(p => {
+        const rad = createRad();
+        rad.position.set(p[0], 0.22, p[1]); car.add(rad);
+      });
+      return car;
+    }
+    function createTruck(farbe) {
+      const truck = new THREE.Group();
+      const lack = new THREE.MeshStandardMaterial({ color: farbe });
+      const weiss = new THREE.MeshStandardMaterial({ color: 0xf5f5f5 });
+      const kabine = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.9, 0.9), lack);
+      kabine.position.set(0, 0.75, 0.95); truck.add(kabine);
+      const aufbau = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.1, 1.7), weiss);
+      aufbau.position.set(0, 0.85, -0.5); truck.add(aufbau);
+      const glas = new THREE.MeshStandardMaterial({ color: 0x223344 });
+      const scheibe = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.45, 0.05), glas);
+      scheibe.position.set(0, 0.85, 1.41); truck.add(scheibe);
+      const lichtMat = new THREE.MeshStandardMaterial({ color: 0xfff6cc, emissive: 0xffee88, emissiveIntensity: 0.6 });
+      [[-0.35, 1.42], [0.35, 1.42]].forEach(p => {
+        const licht = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.15, 0.05), lichtMat);
+        licht.position.set(p[0], 0.45, p[1]); truck.add(licht);
+      });
+      const radPos = [[-0.6, 0.9], [0.6, 0.9], [-0.6, -0.4], [0.6, -0.4], [-0.6, -1.0], [0.6, -1.0]];
+      radPos.forEach(p => {
+        const rad = createRad();
+        rad.position.set(p[0], 0.22, p[1]); truck.add(rad);
+      });
+      return truck;
+    }
+    const autoFarben = [0xe53935, 0xfdd835, 0x1e88e5, 0xfb8c00, 0xec407a, 0x26c6da];
+    function platziereFahrzeug(mesh, achse, richtung, spur, startOffset) {
+      if (achse === 'x') {
+        mesh.rotation.y = richtung > 0 ? Math.PI / 2 : -Math.PI / 2;
+        mesh.position.set(startOffset, 0, spur);
+      } else {
+        mesh.rotation.y = richtung > 0 ? 0 : Math.PI;
+        mesh.position.set(spur, 0, startOffset);
+      }
+      scene.add(mesh);
+      fahrzeuge.push({ mesh, achse, richtung, geschwindigkeit: 0.05 });
+    }
+    platziereFahrzeug(createCar(autoFarben[0]), 'x', +1, -1.2, -10);
+    platziereFahrzeug(createCar(autoFarben[2]), 'x', -1,  1.2,   3);
+    platziereFahrzeug(createTruck(autoFarben[3]), 'z', +1,  1.2,  -3);
+    platziereFahrzeug(createCar(autoFarben[4]),  'z', -1, -1.2,  10);
+
+    // --- Ampelsteuerung (Zustandsmaschine) ---
+    let ampelPhase = 'x';
+    const phasenDauer = 5000;
+    const gelbDauer = 1000;
+    setAmpel('x');
+    function naechstePhase() {
+      if (ampelPhase === 'x') {
+        ampelPhase = 'gelb_nach_x'; setAmpel('gelb');
+        setTimeout(naechstePhase, gelbDauer);
+      } else if (ampelPhase === 'gelb_nach_x') {
+        ampelPhase = 'z'; setAmpel('z');
+        setTimeout(naechstePhase, phasenDauer);
+      } else if (ampelPhase === 'z') {
+        ampelPhase = 'gelb_nach_z'; setAmpel('gelb');
+        setTimeout(naechstePhase, gelbDauer);
+      } else {
+        ampelPhase = 'x'; setAmpel('x');
+        setTimeout(naechstePhase, phasenDauer);
+      }
+    }
+    setTimeout(naechstePhase, phasenDauer);
+
+    function darfFahren(f) {
+      const meineAchseGruen =
+        (f.achse === 'x' && ampelPhase === 'x') ||
+        (f.achse === 'z' && ampelPhase === 'z');
+      if (meineAchseGruen) return true;
+      const stopzone = 4.5;
+      if (f.achse === 'x') {
+        const naehertSich = (f.richtung > 0 && f.mesh.position.x > -stopzone && f.mesh.position.x < -2) ||
+                            (f.richtung < 0 && f.mesh.position.x < stopzone && f.mesh.position.x > 2);
+        return !naehertSich;
+      } else {
+        const naehertSich = (f.richtung > 0 && f.mesh.position.z > -stopzone && f.mesh.position.z < -2) ||
+                            (f.richtung < 0 && f.mesh.position.z < stopzone && f.mesh.position.z > 2);
+        return !naehertSich;
+      }
+    }
+    // --- Tag-/Nachtmodus (Umschalten mit der Leertaste) ---
+    let istNacht = false;
+
+    const tagHimmel = new THREE.Color(0x87ceeb);
+    const nachtHimmelFarbe = new THREE.Color(0x0a0f29);
+
+    function setTagNacht(nacht) {
+      istNacht = nacht;
+      if (nacht) {
+        scene.background = nachtHimmelFarbe;
+        ambientLight.intensity = 0.18;
+        sunLight.intensity = 0.12;
+        nachtHimmel.visible = true;
+        lampenKoepfe.forEach(m => m.emissiveIntensity = 1.4); // nachts hell leuchten
+      } else {
+        scene.background = tagHimmel;
+        ambientLight.intensity = 0.6;
+        sunLight.intensity = 1.0;
+        nachtHimmel.visible = false;
+        lampenKoepfe.forEach(m => m.emissiveIntensity = 0.4); // tagsüber schwach
+      }
+    }
+
+    // Mit der Leertaste umschalten
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        setTagNacht(!istNacht);
+      }
+    });
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, 1, 0);
+
+    const grenze = 12;
+    function animate() {
+      requestAnimationFrame(animate);
+      fahrzeuge.forEach(f => {
+        if (darfFahren(f)) {
+          if (f.achse === 'x') {
+            f.mesh.position.x += f.richtung * f.geschwindigkeit;
+            if (f.mesh.position.x > grenze) f.mesh.position.x = -grenze;
+            if (f.mesh.position.x < -grenze) f.mesh.position.x = grenze;
+          } else {
+            f.mesh.position.z += f.richtung * f.geschwindigkeit;
+            if (f.mesh.position.z > grenze) f.mesh.position.z = -grenze;
+            if (f.mesh.position.z < -grenze) f.mesh.position.z = grenze;
+          }
+        }
+      });
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    // Allen Objekten Schatten zuweisen (einmalig, nachdem alles gebaut ist)
+    scene.traverse((obj) => {
+      if (obj.isMesh) {
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+      }
+    });
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
